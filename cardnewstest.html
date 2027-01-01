@@ -30,6 +30,8 @@ button:focus-visible,a:focus-visible,.track:focus-visible{outline:3px solid #244
 .mute{position:absolute;right:6px;bottom:6px;height:44px;min-width:44px;display:flex;align-items:center;justify-content:flex-end}
 .mute i{display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:15px;background:#000b;color:#fff;font-style:normal;font-size:12px}
 .mute.seen em{display:none}.mute em{font-style:normal;padding-right:3px}
+.state{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px;border-radius:50%;background:#000a;display:none;place-items:center}
+.state.play,.state.again{display:grid}.state.again{left:auto;top:auto;right:104px;bottom:13px;width:30px;height:30px;margin:0;background:#000b}.state.again::after{content:'';position:absolute;inset:-8px}.state.again svg{width:17px;height:17px}.mute.seen~.state.again{right:43px}.state svg{width:34px;height:34px;display:none}.state.play .ip,.state.again .ia{display:block}
 .pop{position:absolute;left:50%;top:50%;width:110px;margin:-55px;opacity:0;pointer-events:none}
 .pop.go{animation:pop .8s}
 @keyframes pop{0%{opacity:0;transform:scale(.3)}25%{opacity:1;transform:scale(1.15)}60%{opacity:1;transform:scale(1)}100%{opacity:0}}
@@ -56,6 +58,7 @@ button:focus-visible,a:focus-visible,.track:focus-visible{outline:3px solid #244
     <button class="nav prev" id="prev" aria-label="이전 카드" hidden><i><svg width="14" height="14" viewBox="0 0 14 14"><path d="M9 2 4 7l5 5" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>
     <button class="nav next" id="next" aria-label="다음 카드"><i><svg width="14" height="14" viewBox="0 0 14 14"><path d="m5 2 5 5-5 5" fill="none" stroke="#222" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>
     <button class="mute" id="mute" aria-label="소리 켜기"><i><em>소리 켜기</em><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="#fff"/><path id="wave" d="m17 9 5 6m0-6-5 6"/></svg></i></button>
+    <button class="state" id="state" aria-label="재생"><svg class="ip" viewBox="0 0 24 24" fill="#fff"><path d="M7 4v16l13-8z"/></svg><svg class="ia" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/></svg></button>
     <svg class="pop" id="pop" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 21S3 14.5 3 8.5A4.9 4.9 0 0 1 12 6a4.9 4.9 0 0 1 9 2.5C21 14.5 12 21 12 21z"/></svg>
   </div>
   <div class="bar">
@@ -83,28 +86,32 @@ button:focus-visible,a:focus-visible,.track:focus-visible{outline:3px solid #244
 const N=7,$=id=>document.getElementById(id),track=$('track');
 const alt=['AI, 나만 잘 안 되나요?','이렇게 물으면 어떤 답이 나올까요?','이번에는 내 상황을 추가해 보세요','질문에 넣을 세 가지: 상황, 조건, 결과','내 상황에도 이렇게 써 보세요','내 조건과 다르면, 그 부분만 다시 요청하세요','우리 회사, 우리 기관도 AI가 막막하다면'];
 const vids=alt.map((a,i)=>{const s=document.createElement('div');s.className='slide';const v=document.createElement('video'),p='/assets/cardnewstest/card-'+(i+1);
-  v.src=p+'.mp4';v.poster=p+'.jpg';v.muted=v.defaultMuted=true;v.loop=true;v.playsInline=true;v.setAttribute('playsinline','');v.preload=i<2?'auto':'none';v.setAttribute('aria-label',`카드 ${i+1}: ${a}`);
+  v.src=p+'.mp4';v.poster=p+'.jpg';v.muted=v.defaultMuted=true;v.loop=false;v.playsInline=true;v.setAttribute('playsinline','');v.preload=i<2?'auto':'none';v.setAttribute('aria-label',`카드 ${i+1}: ${a}`);
   s.append(v);track.append(s);$('dots').append(document.createElement('i'));return v});
-let cur=-1,muted=true,timer;
+let cur=-1,muted=true,timer,held=false;
 const play=v=>v.play().catch(()=>{if(!v.muted){setMuted(true);v.play().catch(()=>{})}});
 function setMuted(m){muted=m;vids.forEach(v=>v.muted=m);$('mute').setAttribute('aria-label',m?'소리 켜기':'소리 끄기');$('wave').setAttribute('d',m?'m17 9 5 6m0-6-5 6':'M16.5 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12');if(!m)$('mute').classList.add('seen')}
-function show(i){if(i===cur)return;cur=i;vids.forEach((v,k)=>{if(k!==i)v.pause()});const v=vids[i];v.currentTime=0;v.muted=muted;play(v);if(vids[i+1])vids[i+1].preload='auto';
+function show(i){if(i===cur)return;cur=i;vids.forEach((v,k)=>{if(k!==i)v.pause()});const v=vids[i];held=false;v.currentTime=0;v.muted=muted;play(v);if(vids[i+1])vids[i+1].preload='auto';
   [...$('dots').children].forEach((d,k)=>d.classList.toggle('on',k===i));$('count').textContent=`${i+1}/${N}`;$('count').classList.remove('off');clearTimeout(timer);timer=setTimeout(()=>$('count').classList.add('off'),3000);
   $('prev').hidden=i===0;$('next').hidden=i===N-1}
 const go=i=>track.scrollTo({left:Math.max(0,Math.min(N-1,i))*track.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 track.addEventListener('scroll',()=>{const x=track.scrollLeft/track.clientWidth,i=Math.round(x);if(Math.abs(x-i)<.4)show(i)},{passive:true});
 addEventListener('resize',()=>{track.scrollLeft=cur*track.clientWidth});
 $('prev').onclick=()=>go(cur-1);$('next').onclick=()=>go(cur+1);
-addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();go(cur+1)}if(e.key==='ArrowLeft'){e.preventDefault();go(cur-1)}});
-$('mute').onclick=()=>{setMuted(!muted);play(vids[cur])};
+addEventListener('keydown',e=>{if(e.key==='ArrowRight'){e.preventDefault();go(cur+1)}if(e.key===' '&&!e.target.closest('button,a')){e.preventDefault();toggle()}if(e.key==='ArrowLeft'){e.preventDefault();go(cur-1)}});
+$('mute').onclick=()=>{setMuted(!muted);const v=vids[cur];if(!muted&&v.ended)play(v)};
+// one tap: pause or play (a finished card plays again), two taps: like
+const mark=()=>{const v=vids[cur],s=v.ended?'again':v.paused&&held?'play':'';$('state').className='state '+s;$('state').setAttribute('aria-label',s=='again'?'다시 보기':'재생')};
+vids.forEach(v=>['play','pause','ended'].forEach(e=>v.addEventListener(e,()=>{if(v===vids[cur])mark()})));
+const toggle=()=>{const v=vids[cur];if(v.paused){held=false;play(v)}else{held=true;v.pause()}};
+$('state').onclick=toggle;
 const like=on=>$('like').setAttribute('aria-pressed',on);
 $('like').onclick=()=>like($('like').getAttribute('aria-pressed')!=='true');
 $('save').onclick=e=>{const b=e.currentTarget;b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')};
-// one tap: sound on/off, two taps: like
-let tap;track.addEventListener('click',()=>{if(tap){clearTimeout(tap);tap=0;like(true);const p=$('pop');p.classList.remove('go');p.getBoundingClientRect();p.classList.add('go')}else tap=setTimeout(()=>{tap=0;$('mute').click()},260)});
+let tap;track.addEventListener('click',()=>{if(tap){clearTimeout(tap);tap=0;like(true);const p=$('pop');p.classList.remove('go');p.getBoundingClientRect();p.classList.add('go')}else tap=setTimeout(()=>{tap=0;toggle()},230)});
 $('share').onclick=async()=>{try{if(navigator.share)await navigator.share({title:document.title,url:location.href});else{await navigator.clipboard.writeText(location.href);$('count').textContent='링크를 복사했어요';$('count').classList.remove('off');clearTimeout(timer);timer=setTimeout(()=>$('count').classList.add('off'),2000)}}catch{}};
 $('more').onclick=()=>{const o=$('rest').hidden;$('rest').hidden=!o;$('more').textContent=o?'접기':'더 보기';$('more').setAttribute('aria-expanded',o)};
-document.addEventListener('visibilitychange',()=>{if(cur<0)return;document.hidden?vids[cur].pause():play(vids[cur])});
+document.addEventListener('visibilitychange',()=>{if(cur<0)return;const v=vids[cur];if(document.hidden)v.pause();else if(!held&&!v.ended)play(v)});
 setMuted(true);show(0);
 </script>
 </body>
